@@ -32,8 +32,8 @@ pushd package/community
 git clone --depth=1 https://github.com/fw876/helloworld
 
 # PassWall2 / SSR-Plus 依赖的最新核心组件与 PassWall2 LuCI 界面
-git clone --depth=1 https://github.com/xiaorouji/openwrt-passwall-packages
-git clone --depth=1 https://github.com/xiaorouji/openwrt-passwall2
+git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages
+git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall2
 
 # OpenClash（仅提取 luci-app-openclash 子目录）
 git clone --depth=1 https://github.com/vernesong/OpenClash openclash-repo
