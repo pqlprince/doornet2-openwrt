@@ -5,7 +5,7 @@ set -euxo pipefail
 
 # 1. 升级 Golang 至 25.x，确保新版 xray-core / sing-box 等 Go 组件正常编译
 rm -rf feeds/packages/lang/golang
-git clone --depth=1 https://github.com/sbwml/packages_lang_golang -b 25.x feeds/packages/lang/golang
+git clone --depth=1 https://github.com/sbwml/packages_lang_golang -b 27.x feeds/packages/lang/golang
 
 # 2. 修复 Rust 在 GitHub Actions 上下载 CI LLVM 报 404 的问题
 if [ -f feeds/packages/lang/rust/Makefile ]; then
