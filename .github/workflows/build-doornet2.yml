@@ -1,4 +1,4 @@
-name: Build DoorNet2 OpenWrt
+name: Build DoorNet2 OpenWrt 25.12
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         default: '1024'
         type: string
       preset_openclash_core:
-        description: '是否预置 OpenClash Meta (ARM64) 内核'
+        description: '是否预置 OpenClash Meta (ARM64) 内核与 Zashboard 面板'
         required: false
         default: true
         type: boolean
@@ -29,8 +29,8 @@ permissions:
   actions: write
 
 env:
-  REPO_URL: https://github.com/DHDAXCW/lede-rockchip
-  REPO_BRANCH: stable
+  REPO_URL: https://github.com/openwrt/openwrt.git
+  REPO_BRANCH: v25.12.7
   CONFIG_FILE: configs/doornet2.config
   DIY_P1_SH: scripts/diy-part1.sh
   DIY_P2_SH: scripts/diy-part2.sh
@@ -39,6 +39,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 360
 
     steps:
       - name: Checkout 仓库
@@ -69,11 +70,11 @@ jobs:
             wget xmlto xxd zlib1g-dev zstd
           sudo timedatectl set-timezone "$TZ" || true
 
-      - name: 克隆 OpenWrt (lede-rockchip) 源码
+      - name: 克隆官方 OpenWrt v25.12.7 源码
         run: |
           git clone --depth=1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
 
-      - name: 更新 Feeds 并执行自定义脚本 Part 1
+      - name: 更新 Feeds 并执行自定义脚本 Part 1（注入 DoorNet2 硬件支持与插件源）
         run: |
           sed -i 's/\r$//' "$DIY_P1_SH" "$DIY_P2_SH" "$CONFIG_FILE"
           chmod +x "$DIY_P1_SH" "$DIY_P2_SH"
@@ -91,9 +92,16 @@ jobs:
           PRESET_CLASH_CORE="${{ inputs.preset_openclash_core }}" \
           bash "$GITHUB_WORKSPACE/$DIY_P2_SH"
           make defconfig
-          echo "=== 校验 DoorNet2 机型配置 ==="
-          grep -E "CONFIG_TARGET_rockchip.*doornet2" .config
-          grep -q "CONFIG_TARGET_rockchip_armv8_DEVICE_embedfire_doornet2=y" .config
+
+          echo "=== 校验 OpenWrt v25.12.7 DoorNet2 关键配置断言 ==="
+          grep -q '^CONFIG_TARGET_rockchip_armv8_DEVICE_embedfire_doornet2=y' .config
+          grep -q '^CONFIG_PACKAGE_dnsmasq-full=y' .config
+          ! grep -q '^CONFIG_PACKAGE_dnsmasq=y' .config
+          grep -q '^CONFIG_PACKAGE_luci-app-openclash=y' .config
+          grep -q '^CONFIG_PACKAGE_luci-app-passwall2=y' .config
+          ! grep -q '^CONFIG_PACKAGE_shadowsocks-rust-sslocal=y' .config
+          ! grep -q '^CONFIG_PACKAGE_shadowsocksr-libev' .config
+          echo "所有关键配置断言全部通过！"
 
       - name: 预先下载软件包源码 (make download)
         run: |
@@ -103,17 +111,17 @@ jobs:
           find dl -size -1024c -exec rm -f {} \;
           make download -j4
 
-      - name: 编译 DoorNet2 固件
+      - name: 编译 DoorNet2 OpenWrt v25.12.7 固件
         run: |
           cd openwrt
-          echo "开始使用 $(nproc) 线程编译 DoorNet2 固件..."
+          echo "开始使用 $(nproc) 线程编译 DoorNet2 OpenWrt v25.12.7 固件..."
           make -j$(nproc) || make -j1 V=s
 
       - name: 整理固件产物与校验码
         run: |
           mkdir -p artifact
           cp -f openwrt/bin/targets/rockchip/armv8/*doornet2* artifact/
-          cp -f openwrt/.config artifact/doornet2-build.config
+          cp -f openwrt/.config artifact/doornet2-v25.12.7-build.config
           cd artifact
           sha256sum * > sha256sums.txt
           ls -lh
@@ -122,7 +130,7 @@ jobs:
       - name: 上传固件到 Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DoorNet2-OpenWrt-${{ env.BUILD_DATE }}
+          name: DoorNet2-OpenWrt-25.12.7-${{ env.BUILD_DATE }}
           path: artifact/*
 
       - name: 发布固件到 GitHub Releases
@@ -131,23 +139,22 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: doornet2-${{ env.BUILD_DATE }}
-          name: DoorNet2 OpenWrt 固件 (${{ env.BUILD_DATE }})
+          tag_name: doornet2-v25.12.7-${{ env.BUILD_DATE }}
+          name: DoorNet2 OpenWrt v25.12.7 固件 (${{ env.BUILD_DATE }})
           files: artifact/*
           body: |
-            ## 野火 DoorNet2 (RK3399) OpenWrt 固件
+            ## 野火 DoorNet2 (RK3399) 官方稳定版 OpenWrt v25.12.7 固件
 
-            - **上游源码**：`DHDAXCW/lede-rockchip` (`stable` 分支，Linux 6.6 LTS 内核)
-            - **默认管理后台**：`http://${{ inputs.lan_ip || '192.168.1.1' }}`
+            - **上游源码**：官方 `openwrt/openwrt` (`v25.12.7` 最新稳定版，**Linux 6.12 LTS 内核**，`fw4 / nftables` 防火墙，`apk` 包管理器，现代 JS LuCI 界面)
+            - **默认管理后台**：`http://${{ inputs.lan_ip || '192.168.1.1' }}`（支持单接口配置多个 IPv4 地址与多个 DNS 服务器）
             - **默认账号**：`root`
             - **默认密码**：`password`
+            - **网口分配**：`eth1` = LAN，`eth0` = WAN（板载 eMMC CID 固定 MAC 地址，双千兆中断绑定 Cortex-A72 大核）
             - **RootFS 大小**：`${{ inputs.rootfs_size || '1024' }} MB`
-            - **预置 OpenClash Meta 内核**：`${{ inputs.preset_openclash_core }}`
+            - **内置核心插件**：**OpenClash**（已预置 ARM64 Meta 内核与最新 Zashboard 本地面板，免下载直接打开）、**PassWall2**（`nftables` 透明代理，`xray-core` + `sing-box` + `hysteria`）、**Argon 主题 v3.2.2**、**安全关机菜单（系统 → 关机）**、TTYD 终端、UPnP、DDNS、WoL、带宽监控
 
             ### 镜像文件说明
-            - `*-squashfs-sysupgrade.img.gz`（**推荐**）：支持后台恢复出厂设置与在线升级。
-            - `*-ext4-sysupgrade.img.gz`：适合需要手动扩容占满整张 TF 卡的场景。
-            - `doornet2-build.config`：本次编译的完整 `.config` 配置快照。
+            - `*-squashfs-sysupgrade.img.gz`（**推荐**）：支持后台恢复出厂设置与在线升级，支持写入 TF 卡或板载 eMMC 直接启动。
+            - `*-ext4-sysupgrade.img.gz`：Ext4 根分区镜像。
+            - `doornet2-v25.12.7-build.config`：本次编译的完整 `.config` 配置快照。
             - `sha256sums.txt`：固件 SHA256 校验值。
-
-            > 刷机建议：使用 BalenaEtcher 直接将 `.img.gz` 写入 MicroSD (TF) 卡，插入 DoorNet2 上电即可启动；若使用 Rufus，请先解压为 `.img` 再写入。
