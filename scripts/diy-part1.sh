@@ -182,6 +182,8 @@ cat << 'EOF' > target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/rk3399-d
 &gmac {
 	pinctrl-0 = <&rgmii_pins>, <&phy_rstb>;
 	phy-handle = <&eth_phy0>;
+	tx_delay = <0x13>;
+	rx_delay = <0x0e>;
 
 	mdio {
 		/delete-node/ ethernet-phy@1;
